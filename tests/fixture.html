@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WP Cheshire Typewriter fixture</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 16px; max-width: 760px; }
+  #cheshire-chat-messages { height: 220px; overflow-y: auto; border: 1px solid #ccc; padding: 8px; margin: 12px 0; }
+  .bot-message p { background: #eef; padding: 6px 10px; border-radius: 8px; }
+  .error-message p { background: #fee; padding: 6px 10px; border-radius: 8px; }
+  .cheshire-related-links-tag { display: inline-block; border: 1px solid #88a; border-radius: 12px; padding: 0 8px; margin: 2px; }
+  .samples { display: none; }
+  #results { white-space: pre-wrap; background: #f6f6f6; padding: 8px; }
+  .pass { color: #060; } .fail { color: #a00; }
+</style>
+</head>
+<body>
+<h1>WP Cheshire Typewriter fixture</h1>
+<p>Manual and automated checks for <code>assets/js/typewriter.js</code>. Local use only; excluded from the ZIP.
+The automated run writes <code>DONE PASS</code> or <code>DONE FAIL</code> in the page title.</p>
+<p>
+  <button type="button" id="run">Run automated checks</button>
+  <button type="button" id="demo">Animate a sample reply</button>
+  <button type="button" id="cheshire-chat-send">Simulated send (finishes animation)</button>
+</p>
+
+<div id="cheshire-chat-messages"></div>
+<pre id="results">Not run yet.</pre>
+
+<!-- Trusted static samples, shaped like the chatbot's sanitized output. -->
+<div class="samples" id="samples">
+  <div data-name="italian paragraphs and formatting"><p>Ciao! La <strong>segreteria</strong> è aperta dal lunedì al venerdì, dalle 9 alle 13.<br><br>Per informazioni scrivi a <a href="https://example.org/contatti">questa pagina</a> oppure consulta le <em>FAQ</em>.</p></div>
+  <div data-name="english with list and code"><p>Steps:<br>1. Open the <strong>settings</strong>.<br>2. Run <code>wp plugin list</code>.<br><pre><code class="language-">line one
+  indented line</code></pre>Done.</p></div>
+  <div data-name="emoji and accents"><p>Perfetto 👍🏽 — già fatto! Ecco 👨‍👩‍👧 e 🇮🇹 insieme: però, così, città.</p></div>
+  <div data-name="languages without spaces"><p>你好，我们的办公室周一至周五开放。東京は今日は晴れです。</p></div>
+  <div data-name="related links"><p>Here is the answer you asked for.<br><br><div class="cheshire-related-links" data-title="Related links"><span class="cheshire-related-links-tag"><a href="https://example.org/a">First page</a></span><span class="cheshire-related-links-tag"><a href="https://example.org/b">Second page</a></span></div></p></div>
+  <div data-name="markup-looking text stays text"><p>The literal text &lt;b&gt;not bold&lt;/b&gt; and &lt;img src=x onerror=alert(1)&gt; must stay text.</p></div>
+  <div data-name="only related links"><p><div class="cheshire-related-links" data-title="Related links"><span class="cheshire-related-links-tag"><a href="https://example.org/c">Only a link</a></span></div></p></div>
+</div>
+
+<script>
+  // Fixed configuration, as the PHP side would print it. Debug exposes window.wpctw.
+  window.wpctwConfig = { wordsPerSecond: 20, maxSeconds: 2, debug: true };
+</script>
+<!-- WordPress's own jQuery from this local install (needed only for the hook checks). -->
+<script src="../../../../wp-includes/js/jquery/jquery.min.js"></script>
+<script src="../assets/js/typewriter.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var box = document.getElementById('cheshire-chat-messages');
+  var out = document.getElementById('results');
+  var lines = [];
+  var failures = 0;
+
+  function log(ok, name, detail) {
+    if (!ok) { failures++; }
+    lines.push((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : ''));
+    out.textContent = lines.join('\n');
+  }
+
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function nextFrame() { return new Promise(function (r) { requestAnimationFrame(function () { r(); }); }); }
+
+  /** Append a .bot-message built from a trusted sample, as displayMessage does. */
+  function appendSample(sample) {
+    var div = document.createElement('div');
+    div.className = 'bot-message';
+    div.innerHTML = sample.innerHTML; // trusted static fixture markup
+    box.appendChild(div);
+    return div;
+  }
+
+  function samples() {
+    return Array.prototype.slice.call(document.querySelectorAll('#samples > div'));
+  }
+
+  function animateAndWait(message) {
+    return new Promise(function (resolve) {
+      var started = performance.now();
+      var anim = window.wpctw.animate(message, function () { resolve({ anim: anim, ms: performance.now() - started }); });
+      if (!anim) { resolve({ anim: null, ms: 0 }); }
+    });
+  }
+
+  function longText(words) {
+    var parts = [];
+    for (var i = 0; i < words; i++) { parts.push('parola' + i); }
+    return parts.join(' ') + '.';
+  }
+
+  async function run() {
+    lines = []; failures = 0; box.innerHTML = '';
+    document.title = 'RUNNING';
+    log(true, 'environment', 'Intl.Segmenter ' + (typeof Intl !== 'undefined' && Intl.Segmenter ? 'yes' : 'no') +
+      ', jQuery ' + (window.jQuery ? window.jQuery.fn.jquery : 'missing') +
+      ', visibility ' + document.visibilityState);
+
+    if (!window.wpctw) { log(false, 'debug API', 'window.wpctw missing'); return done(); }
+
+    // 1. Segmentation invariant: units joined === original text.
+    var texts = ['', ' ', '  leading spaces', 'trailing  ', 'Ciao, mondo! Come va?', 'già così città',
+      '👍🏽 👨‍👩‍👧 🇮🇹', '你好，世界。東京', '...!!!', 'a\n\tb', 'one'];
+    texts.forEach(function (t) {
+      var units = window.wpctw.splitUnits(t);
+      log(units.join('') === t, 'split invariant ' + JSON.stringify(t), units.length + ' units');
+    });
+    var emojiUnits = window.wpctw.splitUnits('👨‍👩‍👧 ok');
+    log(emojiUnits.every(function (u) { return !/[\uD800-\uDBFF]$/.test(u); }) && emojiUnits.join('') === '👨‍👩‍👧 ok',
+      'emoji never split', emojiUnits.length + ' units');
+
+    // 2. Each sample: final markup identical; related links hidden while typing.
+    for (var s of samples()) {
+      var msg = appendSample(s);
+      var original = msg.innerHTML;
+      var links = msg.querySelector('.cheshire-related-links');
+      var p = animateAndWait(msg);
+      await nextFrame();
+      if (links && msg.textContent.replace(links.textContent, '').trim()) {
+        log(links.style.display === 'none', s.dataset.name + ': related links hidden during animation');
+      }
+      var res = await p;
+      log(msg.innerHTML === original, s.dataset.name + ': final markup identical',
+        res.anim ? Math.round(res.ms) + ' ms' : 'nothing to animate');
+      if (links) {
+        log(getComputedStyle(links).display !== 'none' && !links.hasAttribute('style'),
+          s.dataset.name + ': related links visible at the end, no leftover style');
+      }
+    }
+    log(!document.querySelector('#cheshire-chat-messages b, #cheshire-chat-messages img'),
+      'markup-looking text never becomes elements');
+
+    // 3. Pacing: short reply not stretched, long reply capped (maxSeconds = 2).
+    box.innerHTML = '';
+    var short = appendSample(document.querySelector('[data-name="related links"]'));
+    var rs = await animateAndWait(short);
+    log(rs.ms < 1000, 'short reply finishes early', Math.round(rs.ms) + ' ms');
+    var long = document.createElement('div');
+    long.className = 'bot-message';
+    long.appendChild(document.createElement('p')).textContent = longText(600);
+    box.appendChild(long);
+    var expected = long.innerHTML;
+    var rl = await animateAndWait(long);
+    log(rl.ms >= 1500 && rl.ms < 3000, 'long reply respects the 2 s cap', Math.round(rl.ms) + ' ms');
+    log(long.innerHTML === expected, 'long reply complete');
+
+    // 4. finish() mid-animation shows everything at once.
+    var mid = document.createElement('div');
+    mid.className = 'bot-message';
+    mid.appendChild(document.createElement('p')).textContent = longText(200);
+    box.appendChild(mid);
+    var midExpected = mid.innerHTML;
+    window.wpctw.animate(mid);
+    await nextFrame(); await nextFrame();
+    var partial = mid.textContent.length < longText(200).length;
+    document.getElementById('cheshire-chat-send').click();
+    log(partial && mid.innerHTML === midExpected, 'click on send finishes the running animation');
+
+    // 5. Removing the message mid-animation: no errors, animation ends.
+    var gone = document.createElement('div');
+    gone.className = 'bot-message';
+    gone.appendChild(document.createElement('p')).textContent = longText(200);
+    box.appendChild(gone);
+    var ended = false;
+    window.wpctw.animate(gone, function () { ended = true; });
+    await nextFrame();
+    box.removeChild(gone);
+    await nextFrame(); await nextFrame();
+    log(ended, 'removed message ends the animation');
+
+    // 6. Hook into a simulated chatbot request (needs jQuery).
+    if (window.jQuery) { await hookChecks(window.jQuery); }
+    else { log(false, 'hook checks', 'jQuery not loaded from the local WordPress'); }
+
+    done();
+  }
+
+  /** Fake transport for the simulated admin-ajax endpoint. */
+  var nextResponse = null;
+  function installTransport($) {
+    $.ajaxTransport('+*', function (options) {
+      if (options.url !== 'fake-admin-ajax') { return; }
+      return {
+        send: function (headers, complete) {
+          setTimeout(function () {
+            complete(200, 'OK', { text: JSON.stringify(nextResponse) }, 'Content-Type: application/json');
+          }, 5);
+        },
+        abort: function () {}
+      };
+    });
+  }
+
+  /** Mimics the chatbot: append the reply synchronously in success. */
+  function simulatedSend($, action, response) {
+    nextResponse = response;
+    var calls = 0;
+    return new Promise(function (resolve) {
+      $.ajax({
+        url: 'fake-admin-ajax', type: 'POST', dataType: 'json',
+        data: { action: action, message: 'question' },
+        success: function (r) {
+          calls++;
+          var div = document.createElement('div');
+          if (r.success) {
+            div.className = 'bot-message';
+            div.appendChild(document.createElement('p')).textContent = r.data.text;
+          } else {
+            div.className = 'error-message';
+            div.appendChild(document.createElement('p')).textContent = 'Error: ' + r.data;
+          }
+          box.appendChild(div);
+          var snapshot = div.textContent;
+          setTimeout(function () { resolve({ calls: calls, div: div, firstPaintText: snapshot, full: r.success ? r.data.text : null }); }, 0);
+        }
+      });
+    });
+  }
+
+  async function hookChecks($) {
+    installTransport($);
+    box.innerHTML = '';
+    var reply = longText(120);
+    var canAnimate = document.visibilityState !== 'hidden' &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    var r1 = await simulatedSend($, 'cheshire_plugin_ajax', { success: true, data: { text: reply } });
+    log(r1.calls === 1, 'hook: original success called exactly once');
+    if (canAnimate) {
+      log(r1.div.textContent.length < reply.length, 'hook: successful reply is animated', r1.div.textContent.length + '/' + reply.length + ' chars after success');
+    } else {
+      log(r1.div.textContent === reply, 'hook: reply shown at once (hidden tab or reduced motion)');
+    }
+    window.wpctw.finish();
+    log(r1.div.textContent === reply, 'hook: reply complete after finish');
+
+    var r2 = await simulatedSend($, 'cheshire_plugin_ajax', { success: false, data: 'Timeout' });
+    log(r2.div.textContent === 'Error: Timeout', 'hook: error reply not animated');
+
+    var r3 = await simulatedSend($, 'cheshire_get_welcome_message', { success: true, data: { text: reply } });
+    log(r3.div.textContent === reply, 'hook: other actions not animated');
+    window.wpctw.finish();
+  }
+
+  function done() {
+    lines.push('');
+    lines.push(failures ? failures + ' FAILED' : 'ALL PASSED');
+    out.textContent = lines.join('\n');
+    out.className = failures ? 'fail' : 'pass';
+    document.title = failures ? 'DONE FAIL' : 'DONE PASS';
+  }
+
+  document.getElementById('run').addEventListener('click', run);
+  document.getElementById('demo').addEventListener('click', function () {
+    window.wpctw.finish();
+    window.wpctw.animate(appendSample(samples()[0]));
+  });
+
+  if (/[?&]autorun=1/.test(location.search)) { run(); }
+}());
+</script>
+</body>
+</html>
