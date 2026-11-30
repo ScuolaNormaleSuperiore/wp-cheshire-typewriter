@@ -228,6 +228,23 @@ on the page and in its title (`DONE PASS` or `DONE FAIL`). The fixture enables
 the debug hooks (`window.wpctw`), which on a real site exist only while the
 **Debug** setting is on.
 
+The same fixture can run unattended in headless Chrome (Node 22 or later):
+
+```shell
+node tests/run-fixture.mjs "<path to chrome>" "file:///<plugin path>/tests/fixture.html?autorun=1" "<empty temp dir>"
+```
+
+It prints the results, the first console lines, and checks that no reply text
+reaches the console.
+
+`tests/php-checks.php` loads a local WordPress and checks defaults, validation,
+escaping and conditional loading. It is read-only: options are simulated with
+`pre_option_*` filters.
+
+```shell
+php -d mysqli.default_port=<DB port> tests/php-checks.php "<WordPress root>"
+```
+
 ## Scope and limitations
 
 - It does not reduce generation time or the wait before the first word.
@@ -249,6 +266,24 @@ is deleted through WordPress. Chatbot options are never changed.
 
 If an official Cheshire Cat Chatbot release adds an equivalent built-in option,
 enable that and deactivate this plugin to avoid a double animation.
+
+## Changelog
+
+### 0.2.1
+
+- Documentation: how to run the browser and PHP development checks unattended.
+- No change to the plugin code or settings.
+
+### 0.2.0
+
+- New **Debug** setting (off by default): logs settings, typing start and end
+  with the reason, and why a reply is shown at once. Reply text is never logged.
+- Console warnings now depend on this setting instead of `WP_DEBUG`.
+
+### 0.1.0
+
+- First version: optional typewriter effect for HTTP replies, three speeds,
+  maximum duration, related links shown at the end, reduced-motion support.
 
 ## License
 

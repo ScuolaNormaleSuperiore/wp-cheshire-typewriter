@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WP Cheshire Typewriter
  * Description: Optional typewriter effect for Cheshire Cat Chatbot replies received over HTTP. Off by default; it does not shorten the wait for the answer.
- * Version: 0.2.0
+ * Version: 0.2.1
  * Requires at least: 5.8
  * Requires PHP: 7.4
  * License: GPL-3.0-or-later
@@ -11,7 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WPCTW_VERSION', '0.2.0' );
+define( 'WPCTW_VERSION', '0.2.1' );
 define( 'WPCTW_SCRIPT_HANDLE', 'wpctw-typewriter' );
 /** Script handle registered by Cheshire Cat Chatbot. */
 define( 'WPCTW_CHATBOT_HANDLE', 'cheshire-chat-js' );
